@@ -18,7 +18,14 @@ MovieGenerator movieGenerator = new MovieGenerator(localeCatalog, trailerGenerat
 FreezeFrameGenerator freezeFrameGenerator = new FreezeFrameGenerator();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = staticFileContext =>
+    {
+        staticFileContext.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        staticFileContext.Context.Response.Headers.Pragma = "no-cache";
+    }
+});
 
 app.MapGet("/api/languages", () =>
 {

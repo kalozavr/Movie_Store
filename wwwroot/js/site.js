@@ -23,6 +23,7 @@ let isLoadingGallery = false;
 let isReloadingGallery = false;
 let expandedTableIndexes = [];
 let expandedGalleryIndexes = [];
+let trailerPlaybackId = 0;
 
 function createRandomSeed() {
     const bytes = new Uint8Array(6);
@@ -181,6 +182,7 @@ function renderTable(movies) {
 }
 
 function toggleTableDetails(movie) {
+    stopTrailerPlayback();
     const existingIndex = expandedTableIndexes.indexOf(movie.index);
     if (existingIndex === -1) {
         expandedTableIndexes.push(movie.index);
@@ -203,9 +205,146 @@ function createTableDetailsRow(movie) {
     return detailsRow;
 }
 
+function stopTrailerPlayback() {
+    trailerPlaybackId++;
+}
+
+function wait(milliseconds) {
+    return new Promise(function (resolve) {
+        setTimeout(resolve, milliseconds);
+    });
+}
+
+function waitForVideo(video) {
+    return new Promise(function (resolve) {
+        video.onloadeddata = function () {
+            resolve();
+        };
+
+        video.onerror = function () {
+            resolve();
+        };
+    });
+}
+
+function createTrailerBlock(movie) {
+    const trailerBlock = document.createElement("div");
+    trailerBlock.className = "trailer-block";
+
+    const trailerTitle = document.createElement("p");
+    trailerTitle.textContent = currentUi.trailer;
+    trailerBlock.appendChild(trailerTitle);
+
+    const player = document.createElement("div");
+    player.className = "trailer-player";
+
+    const freezeImage = document.createElement("img");
+    freezeImage.className = "trailer-freeze";
+    freezeImage.src = movie.freezeFrameUrl;
+    freezeImage.alt = movie.title;
+    player.appendChild(freezeImage);
+
+    const stage = document.createElement("div");
+    stage.className = "trailer-stage";
+    stage.hidden = true;
+
+    const clipVideo = document.createElement("video");
+    clipVideo.className = "trailer-clip";
+    clipVideo.muted = true;
+    clipVideo.playsInline = true;
+    clipVideo.loop = true;
+    stage.appendChild(clipVideo);
+
+    const caption = document.createElement("div");
+    caption.className = "trailer-caption";
+    stage.appendChild(caption);
+
+    player.appendChild(stage);
+    trailerBlock.appendChild(player);
+
+    const playButton = document.createElement("button");
+    playButton.className = "trailer-play-button";
+    playButton.type = "button";
+    playButton.textContent = currentUi.play;
+    playButton.addEventListener("click", function (event) {
+        event.stopPropagation();
+        playTrailer(movie, freezeImage, stage, clipVideo, caption, playButton);
+    });
+    trailerBlock.appendChild(playButton);
+
+    trailerBlock.addEventListener("click", function (event) {
+        event.stopPropagation();
+    });
+
+    return trailerBlock;
+}
+
+async function playTrailer(movie, freezeImage, stage, clipVideo, caption, playButton) {
+    stopTrailerPlayback();
+    const playbackId = trailerPlaybackId;
+
+    freezeImage.hidden = true;
+    stage.hidden = false;
+    playButton.hidden = true;
+
+    const scenes = movie.trailer.scenes;
+    for (let i = 0; i < scenes.length; i++) {
+        if (playbackId !== trailerPlaybackId) {
+            return;
+        }
+
+        const scene = scenes[i];
+        stage.className = "trailer-stage";
+        if (scene.transition === "fade" || scene.transition === "wipe") {
+            stage.classList.add("transition-" + scene.transition);
+        }
+
+        if (scene.type === "clip") {
+            caption.hidden = true;
+            clipVideo.hidden = false;
+            const videoReady = waitForVideo(clipVideo);
+            clipVideo.src = scene.text;
+            clipVideo.load();
+            clipVideo.playbackRate = scene.speed;
+            clipVideo.style.transform = "scale(" + scene.zoom + ")";
+            clipVideo.style.filter = "hue-rotate(" + scene.hue + "deg) saturate(" + scene.saturation + ") brightness(" + scene.brightness + ")";
+            await videoReady;
+
+            if (playbackId !== trailerPlaybackId) {
+                return;
+            }
+
+            try {
+                await clipVideo.play();
+            } catch (error) {
+            }
+        } else {
+            clipVideo.pause();
+            clipVideo.hidden = true;
+            caption.hidden = false;
+            caption.textContent = scene.text;
+            caption.style.fontSize = scene.fontSize + "px";
+            caption.style.color = scene.textColor;
+            caption.className = "trailer-caption anim-" + scene.animation;
+        }
+
+        await wait(scene.duration * 1000);
+    }
+
+    if (playbackId !== trailerPlaybackId) {
+        return;
+    }
+
+    clipVideo.pause();
+    stage.hidden = true;
+    freezeImage.hidden = false;
+    playButton.hidden = false;
+}
+
 function createMovieDetails(movie) {
     const details = document.createElement("div");
     details.className = "movie-details";
+    details.appendChild(createTrailerBlock(movie));
 
     const likesText = document.createElement("p");
     likesText.textContent = currentUi.likesCount + ": " + movie.likes;
@@ -233,6 +372,12 @@ function renderGallery() {
         const movie = galleryMovies[i];
         const card = document.createElement("article");
         card.className = "movie-card";
+
+        const freezeImage = document.createElement("img");
+        freezeImage.className = "gallery-freeze";
+        freezeImage.src = movie.freezeFrameUrl;
+        freezeImage.alt = movie.title;
+        card.appendChild(freezeImage);
 
         const indexText = document.createElement("p");
         indexText.textContent = currentUi.index + " " + movie.index;
@@ -267,6 +412,7 @@ function renderGallery() {
 }
 
 function toggleGalleryDetails(movieIndex) {
+    stopTrailerPlayback();
     const existingIndex = expandedGalleryIndexes.indexOf(movieIndex);
     if (existingIndex === -1) {
         expandedGalleryIndexes.push(movieIndex);
@@ -339,6 +485,7 @@ async function reloadGalleryKeepingScroll() {
 }
 
 function showTableView() {
+    stopTrailerPlayback();
     currentView = "table";
     tableView.hidden = false;
     galleryView.hidden = true;
@@ -347,6 +494,7 @@ function showTableView() {
 }
 
 async function showGalleryView() {
+    stopTrailerPlayback();
     currentView = "gallery";
     tableView.hidden = true;
     galleryView.hidden = false;
@@ -364,6 +512,7 @@ async function refreshPage() {
 }
 
 async function resetContentAndReload() {
+    stopTrailerPlayback();
     currentPage = 1;
     expandedTableIndexes = [];
     expandedGalleryIndexes = [];
@@ -372,6 +521,7 @@ async function resetContentAndReload() {
 }
 
 async function reloadCurrentData() {
+    stopTrailerPlayback();
     await loadMovies();
 
     if (galleryPage > 0) {
@@ -380,6 +530,7 @@ async function reloadCurrentData() {
 }
 
 languageSelect.addEventListener("change", async function () {
+    stopTrailerPlayback();
     currentPage = 1;
     expandedTableIndexes = [];
     expandedGalleryIndexes = [];
@@ -407,6 +558,7 @@ randomSeedButton.addEventListener("click", async function () {
 
 previousPageButton.addEventListener("click", async function () {
     if (currentPage > 1) {
+        stopTrailerPlayback();
         currentPage = currentPage - 1;
         expandedTableIndexes = [];
         await loadMovies();
@@ -414,6 +566,7 @@ previousPageButton.addEventListener("click", async function () {
 });
 
 nextPageButton.addEventListener("click", async function () {
+    stopTrailerPlayback();
     currentPage = currentPage + 1;
     expandedTableIndexes = [];
     await loadMovies();
