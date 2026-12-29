@@ -5,8 +5,11 @@ const likesInput = document.getElementById("likesInput");
 const reviewsInput = document.getElementById("reviewsInput");
 const movieTableBody = document.getElementById("movieTableBody");
 const pageLabel = document.getElementById("pageLabel");
+const previousPageButton = document.getElementById("previousPageButton");
+const nextPageButton = document.getElementById("nextPageButton");
 
 let currentUi = null;
+let currentPage = 1;
 
 function createRandomSeed() {
     const bytes = new Uint8Array(6);
@@ -78,15 +81,23 @@ function applyUiText() {
     document.getElementById("actorsHeader").textContent = currentUi.actors;
     document.getElementById("yearHeader").textContent = currentUi.year;
     document.getElementById("genreHeader").textContent = currentUi.genre;
-    document.getElementById("previousPageButton").textContent = currentUi.previous;
-    document.getElementById("nextPageButton").textContent = currentUi.next;
-    pageLabel.textContent = currentUi.page + " 1";
+    previousPageButton.textContent = currentUi.previous;
+    nextPageButton.textContent = currentUi.next;
+    updatePaginationControls();
 
     if (languageSelect.value === "ru-RU") {
         document.documentElement.lang = "ru";
     } else {
         document.documentElement.lang = "en";
     }
+}
+
+function updatePaginationControls() {
+    if (currentUi != null) {
+        pageLabel.textContent = currentUi.page + " " + currentPage;
+    }
+
+    previousPageButton.disabled = currentPage === 1;
 }
 
 async function loadMovies() {
@@ -97,10 +108,11 @@ async function loadMovies() {
 
     const url = "/api/movies?locale=" + encodeURIComponent(localeCode)
         + "&seed=" + encodeURIComponent(seedText)
-        + "&page=1";
+        + "&page=" + currentPage;
     const response = await fetch(url);
     const movies = await response.json();
     renderTable(movies);
+    updatePaginationControls();
 }
 
 function renderTable(movies) {
@@ -139,12 +151,18 @@ async function refreshPage() {
     await loadMovies();
 }
 
+async function resetToFirstPageAndReload() {
+    currentPage = 1;
+    await loadMovies();
+}
+
 languageSelect.addEventListener("change", async function () {
+    currentPage = 1;
     await refreshPage();
 });
 
 seedInput.addEventListener("input", async function () {
-    await loadMovies();
+    await resetToFirstPageAndReload();
 });
 
 likesInput.addEventListener("input", async function () {
@@ -157,6 +175,18 @@ reviewsInput.addEventListener("input", async function () {
 
 randomSeedButton.addEventListener("click", async function () {
     seedInput.value = createRandomSeed();
+    await resetToFirstPageAndReload();
+});
+
+previousPageButton.addEventListener("click", async function () {
+    if (currentPage > 1) {
+        currentPage = currentPage - 1;
+        await loadMovies();
+    }
+});
+
+nextPageButton.addEventListener("click", async function () {
+    currentPage = currentPage + 1;
     await loadMovies();
 });
 

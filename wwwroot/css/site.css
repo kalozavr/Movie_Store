@@ -77,6 +77,11 @@ th {
     margin-top: 12px;
 }
 
+.pagination button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
 .gallery {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
