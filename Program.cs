@@ -3,6 +3,13 @@ using Task6.Models;
 using Task6.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+string? port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrEmpty(port))
+{
+    builder.WebHost.UseUrls("http://0.0.0.0:" + port);
+}
+
 var app = builder.Build();
 
 string localesFolder = Path.Combine(app.Environment.ContentRootPath, "Locales");
@@ -12,6 +19,11 @@ string ffmpegFolder = Path.Combine(app.Environment.ContentRootPath, "ffmpeg");
 LocaleCatalog localeCatalog = new LocaleCatalog(localesFolder);
 ClipLibrary clipLibrary = new ClipLibrary(clipsFolder, ffmpegFolder);
 await clipLibrary.EnsureCreatedAsync();
+
+if (args.Contains("--prepare-clips"))
+{
+    return;
+}
 
 TrailerGenerator trailerGenerator = new TrailerGenerator(clipLibrary);
 MovieGenerator movieGenerator = new MovieGenerator(localeCatalog, trailerGenerator);

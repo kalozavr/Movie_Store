@@ -47,7 +47,13 @@ public static class ScenePainter
 
     public static void DrawTitle(SKCanvas canvas, string title)
     {
-        using SKTypeface typeface = SKTypeface.FromFamilyName("Segoe UI");
+        string fontFamily = "DejaVu Sans";
+        if (OperatingSystem.IsWindows())
+        {
+            fontFamily = "Segoe UI";
+        }
+
+        using SKTypeface typeface = SKTypeface.FromFamilyName(fontFamily);
         using SKFont font = new SKFont(typeface, 34);
         using SKPaint textPaint = new SKPaint();
         textPaint.Color = SKColors.White;

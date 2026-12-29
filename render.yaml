@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: task6-movie-store
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production

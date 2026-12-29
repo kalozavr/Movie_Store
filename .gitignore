@@ -6,6 +6,10 @@
 # dotenv files
 .env
 
+# Generated trailer files
+ffmpeg/
+wwwroot/clips/
+
 # User-specific files
 *.rsuser
 *.suo

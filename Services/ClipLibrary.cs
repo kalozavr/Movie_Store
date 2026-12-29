@@ -22,10 +22,18 @@ public class ClipLibrary
     public async Task EnsureCreatedAsync()
     {
         Directory.CreateDirectory(clipsFolder);
-        Directory.CreateDirectory(ffmpegFolder);
 
-        GlobalFFOptions.Configure(options => options.BinaryFolder = ffmpegFolder);
-        await FFMpegDownloader.DownloadBinariesAsync();
+        string systemFfmpegPath = "/usr/bin/ffmpeg";
+        if (File.Exists(systemFfmpegPath))
+        {
+            GlobalFFOptions.Configure(options => options.BinaryFolder = "/usr/bin");
+        }
+        else
+        {
+            Directory.CreateDirectory(ffmpegFolder);
+            GlobalFFOptions.Configure(options => options.BinaryFolder = ffmpegFolder);
+            await FFMpegDownloader.DownloadBinariesAsync();
+        }
 
         for (int clipNumber = 1; clipNumber <= ClipCount; clipNumber++)
         {

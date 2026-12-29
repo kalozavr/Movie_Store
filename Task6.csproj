@@ -17,6 +17,7 @@
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="FFMpegCore.Extensions.Downloader" Version="6.0.0" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
   </ItemGroup>
 
 </Project>
