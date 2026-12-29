@@ -87,3 +87,23 @@ th {
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 16px;
 }
+
+.movie-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    padding: 12px;
+}
+
+.movie-card h2 {
+    margin: 8px 0;
+    font-size: 18px;
+}
+
+.movie-card p {
+    margin: 6px 0;
+    font-size: 14px;
+}
+
+.gallery-sentinel {
+    height: 24px;
+}

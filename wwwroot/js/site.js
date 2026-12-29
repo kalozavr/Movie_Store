@@ -7,9 +7,20 @@ const movieTableBody = document.getElementById("movieTableBody");
 const pageLabel = document.getElementById("pageLabel");
 const previousPageButton = document.getElementById("previousPageButton");
 const nextPageButton = document.getElementById("nextPageButton");
+const tableView = document.getElementById("tableView");
+const galleryView = document.getElementById("galleryView");
+const tableViewButton = document.getElementById("tableViewButton");
+const galleryViewButton = document.getElementById("galleryViewButton");
+const movieGallery = document.getElementById("movieGallery");
+const gallerySentinel = document.getElementById("gallerySentinel");
 
 let currentUi = null;
 let currentPage = 1;
+let currentView = "table";
+let galleryPage = 0;
+let galleryMovies = [];
+let isLoadingGallery = false;
+let isReloadingGallery = false;
 
 function createRandomSeed() {
     const bytes = new Uint8Array(6);
@@ -74,8 +85,8 @@ function applyUiText() {
     randomSeedButton.textContent = currentUi.randomSeed;
     document.getElementById("likesLabel").textContent = currentUi.likes;
     document.getElementById("reviewsLabel").textContent = currentUi.reviews;
-    document.getElementById("tableViewButton").textContent = currentUi.table;
-    document.getElementById("galleryViewButton").textContent = currentUi.gallery;
+    tableViewButton.textContent = currentUi.table;
+    galleryViewButton.textContent = currentUi.gallery;
     document.getElementById("indexHeader").textContent = currentUi.index;
     document.getElementById("titleHeader").textContent = currentUi.title;
     document.getElementById("actorsHeader").textContent = currentUi.actors;
@@ -90,6 +101,10 @@ function applyUiText() {
     } else {
         document.documentElement.lang = "en";
     }
+
+    if (galleryMovies.length > 0) {
+        renderGallery();
+    }
 }
 
 function updatePaginationControls() {
@@ -100,7 +115,7 @@ function updatePaginationControls() {
     previousPageButton.disabled = currentPage === 1;
 }
 
-async function loadMovies() {
+async function fetchMovies(pageNumber) {
     const localeCode = languageSelect.value;
     const seedText = seedInput.value;
     clampAverage(likesInput);
@@ -108,9 +123,13 @@ async function loadMovies() {
 
     const url = "/api/movies?locale=" + encodeURIComponent(localeCode)
         + "&seed=" + encodeURIComponent(seedText)
-        + "&page=" + currentPage;
+        + "&page=" + pageNumber;
     const response = await fetch(url);
-    const movies = await response.json();
+    return await response.json();
+}
+
+async function loadMovies() {
+    const movies = await fetchMovies(currentPage);
     renderTable(movies);
     updatePaginationControls();
 }
@@ -146,36 +165,160 @@ function renderTable(movies) {
     }
 }
 
+function renderGallery() {
+    movieGallery.innerHTML = "";
+
+    for (let i = 0; i < galleryMovies.length; i++) {
+        const movie = galleryMovies[i];
+        const card = document.createElement("article");
+        card.className = "movie-card";
+
+        const indexText = document.createElement("p");
+        indexText.textContent = currentUi.index + " " + movie.index;
+        card.appendChild(indexText);
+
+        const titleText = document.createElement("h2");
+        titleText.textContent = movie.title;
+        card.appendChild(titleText);
+
+        const actorsText = document.createElement("p");
+        actorsText.textContent = currentUi.actors + ": " + movie.actors.join(", ");
+        card.appendChild(actorsText);
+
+        const yearText = document.createElement("p");
+        yearText.textContent = currentUi.year + ": " + movie.year;
+        card.appendChild(yearText);
+
+        const genreText = document.createElement("p");
+        genreText.textContent = currentUi.genre + ": " + movie.genre;
+        card.appendChild(genreText);
+
+        movieGallery.appendChild(card);
+    }
+}
+
+async function loadNextGalleryPage() {
+    if (isLoadingGallery) {
+        return;
+    }
+
+    isLoadingGallery = true;
+    galleryPage = galleryPage + 1;
+    const movies = await fetchMovies(galleryPage);
+
+    for (let i = 0; i < movies.length; i++) {
+        galleryMovies.push(movies[i]);
+    }
+
+    renderGallery();
+    isLoadingGallery = false;
+    await fillGalleryIfNeeded();
+}
+
+async function fillGalleryIfNeeded() {
+    if (currentView !== "gallery" || isLoadingGallery) {
+        return;
+    }
+
+    const sentinelPosition = gallerySentinel.getBoundingClientRect();
+    if (sentinelPosition.top < window.innerHeight + 200) {
+        await loadNextGalleryPage();
+    }
+}
+
+async function resetGallery() {
+    galleryPage = 0;
+    galleryMovies = [];
+    movieGallery.innerHTML = "";
+    window.scrollTo(0, 0);
+
+    if (currentView === "gallery") {
+        await loadNextGalleryPage();
+    }
+}
+
+async function reloadGalleryKeepingScroll() {
+    const loadedPages = galleryPage;
+    const scrollPosition = window.scrollY;
+    const reloadedMovies = [];
+
+    isReloadingGallery = true;
+
+    for (let page = 1; page <= loadedPages; page++) {
+        const movies = await fetchMovies(page);
+        for (let i = 0; i < movies.length; i++) {
+            reloadedMovies.push(movies[i]);
+        }
+    }
+
+    galleryMovies = reloadedMovies;
+    galleryPage = loadedPages;
+    renderGallery();
+    isReloadingGallery = false;
+    window.scrollTo(0, scrollPosition);
+}
+
+function showTableView() {
+    currentView = "table";
+    tableView.hidden = false;
+    galleryView.hidden = true;
+    tableViewButton.classList.add("active");
+    galleryViewButton.classList.remove("active");
+}
+
+async function showGalleryView() {
+    currentView = "gallery";
+    tableView.hidden = true;
+    galleryView.hidden = false;
+    tableViewButton.classList.remove("active");
+    galleryViewButton.classList.add("active");
+
+    if (galleryMovies.length === 0) {
+        await loadNextGalleryPage();
+    }
+}
+
 async function refreshPage() {
     await loadLocale();
     await loadMovies();
 }
 
-async function resetToFirstPageAndReload() {
+async function resetContentAndReload() {
     currentPage = 1;
     await loadMovies();
+    await resetGallery();
+}
+
+async function reloadCurrentData() {
+    await loadMovies();
+
+    if (galleryPage > 0) {
+        await reloadGalleryKeepingScroll();
+    }
 }
 
 languageSelect.addEventListener("change", async function () {
     currentPage = 1;
-    await refreshPage();
+    await loadLocale();
+    await loadMovies();
+    await resetGallery();
 });
 
 seedInput.addEventListener("input", async function () {
-    await resetToFirstPageAndReload();
+    await resetContentAndReload();
 });
 
 likesInput.addEventListener("input", async function () {
-    await loadMovies();
+    await reloadCurrentData();
 });
 
 reviewsInput.addEventListener("input", async function () {
-    await loadMovies();
+    await reloadCurrentData();
 });
 
 randomSeedButton.addEventListener("click", async function () {
     seedInput.value = createRandomSeed();
-    await resetToFirstPageAndReload();
+    await resetContentAndReload();
 });
 
 previousPageButton.addEventListener("click", async function () {
@@ -189,6 +332,24 @@ nextPageButton.addEventListener("click", async function () {
     currentPage = currentPage + 1;
     await loadMovies();
 });
+
+tableViewButton.addEventListener("click", function () {
+    showTableView();
+});
+
+galleryViewButton.addEventListener("click", async function () {
+    await showGalleryView();
+});
+
+const galleryObserver = new IntersectionObserver(async function (entries) {
+    if (entries[0].isIntersecting && currentView === "gallery" && !isReloadingGallery) {
+        await loadNextGalleryPage();
+    }
+}, {
+    rootMargin: "200px"
+});
+
+galleryObserver.observe(gallerySentinel);
 
 async function startPage() {
     seedInput.value = createRandomSeed();
