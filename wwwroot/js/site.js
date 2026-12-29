@@ -21,6 +21,8 @@ let galleryPage = 0;
 let galleryMovies = [];
 let isLoadingGallery = false;
 let isReloadingGallery = false;
+let expandedTableIndexes = [];
+let expandedGalleryIndexes = [];
 
 function createRandomSeed() {
     const bytes = new Uint8Array(6);
@@ -92,8 +94,6 @@ function applyUiText() {
     document.getElementById("actorsHeader").textContent = currentUi.actors;
     document.getElementById("yearHeader").textContent = currentUi.year;
     document.getElementById("genreHeader").textContent = currentUi.genre;
-    document.getElementById("likesHeader").textContent = currentUi.likesCount;
-    document.getElementById("reviewsHeader").textContent = currentUi.reviewsCount;
     previousPageButton.textContent = currentUi.previous;
     nextPageButton.textContent = currentUi.next;
     updatePaginationControls();
@@ -146,6 +146,7 @@ function renderTable(movies) {
     for (let i = 0; i < movies.length; i++) {
         const movie = movies[i];
         const row = document.createElement("tr");
+        row.className = "movie-row";
 
         const indexCell = document.createElement("td");
         indexCell.textContent = movie.index;
@@ -167,16 +168,62 @@ function renderTable(movies) {
         genreCell.textContent = movie.genre;
         row.appendChild(genreCell);
 
-        const likesCell = document.createElement("td");
-        likesCell.textContent = movie.likes;
-        row.appendChild(likesCell);
-
-        const reviewsCell = document.createElement("td");
-        reviewsCell.textContent = movie.reviews.length;
-        row.appendChild(reviewsCell);
+        row.addEventListener("click", function () {
+            toggleTableDetails(movie);
+        });
 
         movieTableBody.appendChild(row);
+
+        if (expandedTableIndexes.indexOf(movie.index) !== -1) {
+            movieTableBody.appendChild(createTableDetailsRow(movie));
+        }
     }
+}
+
+function toggleTableDetails(movie) {
+    const existingIndex = expandedTableIndexes.indexOf(movie.index);
+    if (existingIndex === -1) {
+        expandedTableIndexes.push(movie.index);
+    } else {
+        expandedTableIndexes.splice(existingIndex, 1);
+    }
+
+    loadMovies();
+}
+
+function createTableDetailsRow(movie) {
+    const detailsRow = document.createElement("tr");
+    detailsRow.className = "movie-details-row";
+
+    const detailsCell = document.createElement("td");
+    detailsCell.colSpan = 5;
+    detailsCell.appendChild(createMovieDetails(movie));
+    detailsRow.appendChild(detailsCell);
+
+    return detailsRow;
+}
+
+function createMovieDetails(movie) {
+    const details = document.createElement("div");
+    details.className = "movie-details";
+
+    const likesText = document.createElement("p");
+    likesText.textContent = currentUi.likesCount + ": " + movie.likes;
+    details.appendChild(likesText);
+
+    const reviewsTitle = document.createElement("p");
+    reviewsTitle.textContent = currentUi.reviewsCount + ": " + movie.reviews.length;
+    details.appendChild(reviewsTitle);
+
+    const reviewsList = document.createElement("ul");
+    for (let i = 0; i < movie.reviews.length; i++) {
+        const reviewItem = document.createElement("li");
+        reviewItem.textContent = movie.reviews[i];
+        reviewsList.appendChild(reviewItem);
+    }
+    details.appendChild(reviewsList);
+
+    return details;
 }
 
 function renderGallery() {
@@ -207,16 +254,27 @@ function renderGallery() {
         genreText.textContent = currentUi.genre + ": " + movie.genre;
         card.appendChild(genreText);
 
-        const likesText = document.createElement("p");
-        likesText.textContent = currentUi.likesCount + ": " + movie.likes;
-        card.appendChild(likesText);
+        card.addEventListener("click", function () {
+            toggleGalleryDetails(movie.index);
+        });
 
-        const reviewsText = document.createElement("p");
-        reviewsText.textContent = currentUi.reviewsCount + ": " + movie.reviews.length;
-        card.appendChild(reviewsText);
+        if (expandedGalleryIndexes.indexOf(movie.index) !== -1) {
+            card.appendChild(createMovieDetails(movie));
+        }
 
         movieGallery.appendChild(card);
     }
+}
+
+function toggleGalleryDetails(movieIndex) {
+    const existingIndex = expandedGalleryIndexes.indexOf(movieIndex);
+    if (existingIndex === -1) {
+        expandedGalleryIndexes.push(movieIndex);
+    } else {
+        expandedGalleryIndexes.splice(existingIndex, 1);
+    }
+
+    renderGallery();
 }
 
 async function loadNextGalleryPage() {
@@ -307,6 +365,8 @@ async function refreshPage() {
 
 async function resetContentAndReload() {
     currentPage = 1;
+    expandedTableIndexes = [];
+    expandedGalleryIndexes = [];
     await loadMovies();
     await resetGallery();
 }
@@ -321,6 +381,8 @@ async function reloadCurrentData() {
 
 languageSelect.addEventListener("change", async function () {
     currentPage = 1;
+    expandedTableIndexes = [];
+    expandedGalleryIndexes = [];
     await loadLocale();
     await loadMovies();
     await resetGallery();
@@ -346,12 +408,14 @@ randomSeedButton.addEventListener("click", async function () {
 previousPageButton.addEventListener("click", async function () {
     if (currentPage > 1) {
         currentPage = currentPage - 1;
+        expandedTableIndexes = [];
         await loadMovies();
     }
 });
 
 nextPageButton.addEventListener("click", async function () {
     currentPage = currentPage + 1;
+    expandedTableIndexes = [];
     await loadMovies();
 });
 

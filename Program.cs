@@ -6,8 +6,16 @@ var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
 string localesFolder = Path.Combine(app.Environment.ContentRootPath, "Locales");
+string clipsFolder = Path.Combine(app.Environment.WebRootPath, "clips");
+string ffmpegFolder = Path.Combine(app.Environment.ContentRootPath, "ffmpeg");
+
 LocaleCatalog localeCatalog = new LocaleCatalog(localesFolder);
-MovieGenerator movieGenerator = new MovieGenerator(localeCatalog);
+ClipLibrary clipLibrary = new ClipLibrary(clipsFolder, ffmpegFolder);
+await clipLibrary.EnsureCreatedAsync();
+
+TrailerGenerator trailerGenerator = new TrailerGenerator(clipLibrary);
+MovieGenerator movieGenerator = new MovieGenerator(localeCatalog, trailerGenerator);
+FreezeFrameGenerator freezeFrameGenerator = new FreezeFrameGenerator();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -72,6 +80,28 @@ app.MapGet("/api/movies", (string? locale, string? seed, int? page, string? like
 
     List<Movie> movies = movieGenerator.GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage);
     return Results.Ok(movies);
+});
+
+app.MapGet("/api/freeze-frame", (string? locale, string? seed, int? index, int? movieSeed) =>
+{
+    string localeCode = locale ?? "en-US";
+    string seedText = seed ?? "";
+    int movieIndex = index ?? 1;
+
+    if (!localeCatalog.HasLocale(localeCode))
+    {
+        return Results.BadRequest("Unknown locale");
+    }
+
+    if (movieIndex < 1)
+    {
+        return Results.BadRequest("Index must be 1 or greater");
+    }
+
+    Movie movie = movieGenerator.GenerateMovieAtIndex(localeCode, seedText, movieIndex, 5, 3);
+    int seedValue = movieSeed ?? movie.Index;
+    byte[] imageBytes = freezeFrameGenerator.Create(movie.Title, seedValue);
+    return Results.File(imageBytes, "image/png");
 });
 
 app.Run();

@@ -8,10 +8,20 @@ public class MovieGenerator
     public const int PageSize = 10;
 
     private readonly LocaleCatalog localeCatalog;
+    private readonly TrailerGenerator trailerGenerator;
 
-    public MovieGenerator(LocaleCatalog localeCatalog)
+    public MovieGenerator(LocaleCatalog localeCatalog, TrailerGenerator trailerGenerator)
     {
         this.localeCatalog = localeCatalog;
+        this.trailerGenerator = trailerGenerator;
+    }
+
+    public Movie GenerateMovieAtIndex(string localeCode, string seedText, int index, double likesAverage, double reviewsAverage)
+    {
+        int pageNumber = (index - 1) / PageSize + 1;
+        int indexOnPage = (index - 1) % PageSize;
+        List<Movie> movies = GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage);
+        return movies[indexOnPage];
     }
 
     public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber, double likesAverage, double reviewsAverage)
@@ -26,14 +36,14 @@ public class MovieGenerator
         {
             int movieSeed = pageRandom.Next();
             int index = (pageNumber - 1) * PageSize + i + 1;
-            Movie movie = GenerateMovie(locale, movieSeed, index, likesAverage, reviewsAverage);
+            Movie movie = GenerateMovie(locale, localeCode, seedText, movieSeed, index, likesAverage, reviewsAverage);
             movies.Add(movie);
         }
 
         return movies;
     }
 
-    private Movie GenerateMovie(LocaleData locale, int movieSeed, int index, double likesAverage, double reviewsAverage)
+    private Movie GenerateMovie(LocaleData locale, string localeCode, string seedText, int movieSeed, int index, double likesAverage, double reviewsAverage)
     {
         Random random = new Random(movieSeed);
         Faker faker = new Faker(locale.FakerLocale);
@@ -53,6 +63,7 @@ public class MovieGenerator
 
         int likesSeed = random.Next();
         int reviewsSeed = random.Next();
+        int trailerSeed = random.Next();
         Random likesRandom = new Random(likesSeed);
         Random reviewsRandom = new Random(reviewsSeed);
 
@@ -62,6 +73,12 @@ public class MovieGenerator
         {
             movie.Reviews.Add(GenerateReview(locale, reviewsRandom));
         }
+
+        movie.Trailer = trailerGenerator.Generate(locale, movie, trailerSeed);
+        movie.FreezeFrameUrl = "/api/freeze-frame?locale=" + Uri.EscapeDataString(localeCode)
+            + "&seed=" + Uri.EscapeDataString(seedText)
+            + "&index=" + index
+            + "&movieSeed=" + movieSeed;
 
         return movie;
     }

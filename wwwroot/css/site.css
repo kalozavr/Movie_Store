@@ -88,10 +88,32 @@ th {
     gap: 16px;
 }
 
+.movie-row {
+    cursor: pointer;
+}
+
+.movie-row:hover {
+    background: #f3f4f6;
+}
+
+.movie-details-row td {
+    background: #f9fafb;
+}
+
+.movie-details p {
+    margin: 6px 0;
+}
+
+.movie-details ul {
+    margin: 6px 0 0 18px;
+    padding: 0;
+}
+
 .movie-card {
     background: #fff;
     border: 1px solid #ddd;
     padding: 12px;
+    cursor: pointer;
 }
 
 .movie-card h2 {

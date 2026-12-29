@@ -9,4 +9,6 @@ public class Movie
     public string Genre { get; set; } = "";
     public int Likes { get; set; }
     public List<string> Reviews { get; set; } = new List<string>();
+    public TrailerScript Trailer { get; set; } = new TrailerScript();
+    public string FreezeFrameUrl { get; set; } = "";
 }
