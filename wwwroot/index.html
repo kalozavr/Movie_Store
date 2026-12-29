@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Movie Store</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+    <header class="toolbar">
+        <label class="toolbar-item">
+            Language
+            <select id="languageSelect">
+                <option value="en-US" selected>English (USA)</option>
+                <option value="ru-RU">Russian (Russia)</option>
+            </select>
+        </label>
+
+        <label class="toolbar-item">
+            Seed
+            <input id="seedInput" type="text" value="">
+        </label>
+
+        <button id="randomSeedButton" type="button">Random seed</button>
+
+        <label class="toolbar-item">
+            Likes
+            <input id="likesInput" type="number" min="0" max="10" step="0.1" value="5">
+        </label>
+
+        <label class="toolbar-item">
+            Reviews
+            <input id="reviewsInput" type="number" min="0" max="10" step="0.1" value="3">
+        </label>
+
+        <div class="toolbar-item view-switch">
+            <button id="tableViewButton" type="button" class="active">Table</button>
+            <button id="galleryViewButton" type="button">Gallery</button>
+        </div>
+    </header>
+
+    <main>
+        <section id="tableView">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Title</th>
+                        <th>Actors</th>
+                        <th>Year</th>
+                        <th>Genre</th>
+                    </tr>
+                </thead>
+                <tbody id="movieTableBody">
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button id="previousPageButton" type="button">Previous</button>
+                <span id="pageLabel">Page 1</span>
+                <button id="nextPageButton" type="button">Next</button>
+            </div>
+        </section>
+
+        <section id="galleryView" hidden>
+            <div id="movieGallery" class="gallery"></div>
+        </section>
+    </main>
+</body>
+</html>
