@@ -9,7 +9,7 @@
 <body>
     <header class="toolbar">
         <label class="toolbar-item">
-            Language
+            <span id="languageLabel">Language</span>
             <select id="languageSelect">
                 <option value="en-US" selected>English (USA)</option>
                 <option value="ru-RU">Russian (Russia)</option>
@@ -17,19 +17,19 @@
         </label>
 
         <label class="toolbar-item">
-            Seed
+            <span id="seedLabel">Seed</span>
             <input id="seedInput" type="text" value="">
         </label>
 
         <button id="randomSeedButton" type="button">Random seed</button>
 
         <label class="toolbar-item">
-            Likes
+            <span id="likesLabel">Likes</span>
             <input id="likesInput" type="number" min="0" max="10" step="0.1" value="5">
         </label>
 
         <label class="toolbar-item">
-            Reviews
+            <span id="reviewsLabel">Reviews</span>
             <input id="reviewsInput" type="number" min="0" max="10" step="0.1" value="3">
         </label>
 
@@ -44,11 +44,11 @@
             <table>
                 <thead>
                     <tr>
-                        <th>#</th>
-                        <th>Title</th>
-                        <th>Actors</th>
-                        <th>Year</th>
-                        <th>Genre</th>
+                        <th id="indexHeader">#</th>
+                        <th id="titleHeader">Title</th>
+                        <th id="actorsHeader">Actors</th>
+                        <th id="yearHeader">Year</th>
+                        <th id="genreHeader">Genre</th>
                     </tr>
                 </thead>
                 <tbody id="movieTableBody">
@@ -65,5 +65,7 @@
             <div id="movieGallery" class="gallery"></div>
         </section>
     </main>
+
+    <script src="js/site.js"></script>
 </body>
 </html>

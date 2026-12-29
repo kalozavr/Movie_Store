@@ -36,4 +36,15 @@ public class LocaleCatalog
     {
         return locales[localeCode];
     }
+
+    public Dictionary<string, string> GetLanguageNames()
+    {
+        Dictionary<string, string> names = new Dictionary<string, string>();
+        foreach (KeyValuePair<string, LocaleData> pair in locales)
+        {
+            names[pair.Key] = pair.Value.LanguageName;
+        }
+
+        return names;
+    }
 }

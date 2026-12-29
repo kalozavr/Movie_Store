@@ -11,6 +11,23 @@ MovieGenerator movieGenerator = new MovieGenerator(localeCatalog);
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.MapGet("/api/languages", () =>
+{
+    return Results.Ok(localeCatalog.GetLanguageNames());
+});
+
+app.MapGet("/api/locale", (string? locale) =>
+{
+    string localeCode = locale ?? "en-US";
+    if (!localeCatalog.HasLocale(localeCode))
+    {
+        return Results.BadRequest("Unknown locale");
+    }
+
+    LocaleData localeData = localeCatalog.GetLocale(localeCode);
+    return Results.Ok(localeData);
+});
+
 app.MapGet("/api/movies", (string? locale, string? seed, int? page) =>
 {
     string localeCode = locale ?? "en-US";
