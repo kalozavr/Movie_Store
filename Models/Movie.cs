@@ -7,4 +7,6 @@ public class Movie
     public List<string> Actors { get; set; } = new List<string>();
     public int Year { get; set; }
     public string Genre { get; set; } = "";
+    public int Likes { get; set; }
+    public List<string> Reviews { get; set; } = new List<string>();
 }

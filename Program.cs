@@ -1,3 +1,4 @@
+using System.Globalization;
 using Task6.Models;
 using Task6.Services;
 
@@ -28,7 +29,7 @@ app.MapGet("/api/locale", (string? locale) =>
     return Results.Ok(localeData);
 });
 
-app.MapGet("/api/movies", (string? locale, string? seed, int? page) =>
+app.MapGet("/api/movies", (string? locale, string? seed, int? page, string? likes, string? reviews) =>
 {
     string localeCode = locale ?? "en-US";
     string seedText = seed ?? "";
@@ -44,7 +45,32 @@ app.MapGet("/api/movies", (string? locale, string? seed, int? page) =>
         return Results.BadRequest("Page must be 1 or greater");
     }
 
-    List<Movie> movies = movieGenerator.GeneratePage(localeCode, seedText, pageNumber);
+    double likesAverage = 5;
+    if (!string.IsNullOrWhiteSpace(likes))
+    {
+        bool likesParsed = double.TryParse(likes, NumberStyles.Float, CultureInfo.InvariantCulture, out likesAverage);
+        if (!likesParsed)
+        {
+            return Results.BadRequest("Likes must be a number");
+        }
+    }
+
+    double reviewsAverage = 3;
+    if (!string.IsNullOrWhiteSpace(reviews))
+    {
+        bool reviewsParsed = double.TryParse(reviews, NumberStyles.Float, CultureInfo.InvariantCulture, out reviewsAverage);
+        if (!reviewsParsed)
+        {
+            return Results.BadRequest("Reviews must be a number");
+        }
+    }
+
+    if (likesAverage < 0 || likesAverage > 10 || reviewsAverage < 0 || reviewsAverage > 10)
+    {
+        return Results.BadRequest("Likes and reviews must be between 0 and 10");
+    }
+
+    List<Movie> movies = movieGenerator.GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage);
     return Results.Ok(movies);
 });
 

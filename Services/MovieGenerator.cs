@@ -14,7 +14,7 @@ public class MovieGenerator
         this.localeCatalog = localeCatalog;
     }
 
-    public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber)
+    public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber, double likesAverage, double reviewsAverage)
     {
         LocaleData locale = localeCatalog.GetLocale(localeCode);
         long userSeed = SeedHelper.HashSeedText(localeCode + "|" + seedText);
@@ -26,14 +26,14 @@ public class MovieGenerator
         {
             int movieSeed = pageRandom.Next();
             int index = (pageNumber - 1) * PageSize + i + 1;
-            Movie movie = GenerateMovie(locale, movieSeed, index);
+            Movie movie = GenerateMovie(locale, movieSeed, index, likesAverage, reviewsAverage);
             movies.Add(movie);
         }
 
         return movies;
     }
 
-    private Movie GenerateMovie(LocaleData locale, int movieSeed, int index)
+    private Movie GenerateMovie(LocaleData locale, int movieSeed, int index, double likesAverage, double reviewsAverage)
     {
         Random random = new Random(movieSeed);
         Faker faker = new Faker(locale.FakerLocale);
@@ -51,7 +51,45 @@ public class MovieGenerator
             movie.Actors.Add(faker.Name.FullName());
         }
 
+        int likesSeed = random.Next();
+        int reviewsSeed = random.Next();
+        Random likesRandom = new Random(likesSeed);
+        Random reviewsRandom = new Random(reviewsSeed);
+
+        movie.Likes = GenerateAverageCount(likesRandom, likesAverage);
+        int reviewCount = GenerateAverageCount(reviewsRandom, reviewsAverage);
+        for (int i = 0; i < reviewCount; i++)
+        {
+            movie.Reviews.Add(GenerateReview(locale, reviewsRandom));
+        }
+
         return movie;
+    }
+
+    private int GenerateAverageCount(Random random, double average)
+    {
+        int wholeCount = (int)Math.Floor(average);
+        double fraction = average - wholeCount;
+        int count = wholeCount;
+
+        if (random.NextDouble() < fraction)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private string GenerateReview(LocaleData locale, Random random)
+    {
+        string firstSentence = locale.ReviewSentences[random.Next(locale.ReviewSentences.Count)];
+        if (random.Next(2) == 0)
+        {
+            return firstSentence;
+        }
+
+        string secondSentence = locale.ReviewSentences[random.Next(locale.ReviewSentences.Count)];
+        return firstSentence + " " + secondSentence;
     }
 
     private string GenerateTitle(LocaleData locale, Random random)

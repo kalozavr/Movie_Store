@@ -92,6 +92,8 @@ function applyUiText() {
     document.getElementById("actorsHeader").textContent = currentUi.actors;
     document.getElementById("yearHeader").textContent = currentUi.year;
     document.getElementById("genreHeader").textContent = currentUi.genre;
+    document.getElementById("likesHeader").textContent = currentUi.likesCount;
+    document.getElementById("reviewsHeader").textContent = currentUi.reviewsCount;
     previousPageButton.textContent = currentUi.previous;
     nextPageButton.textContent = currentUi.next;
     updatePaginationControls();
@@ -121,9 +123,13 @@ async function fetchMovies(pageNumber) {
     clampAverage(likesInput);
     clampAverage(reviewsInput);
 
+    const likesAverage = clampAverage(likesInput);
+    const reviewsAverage = clampAverage(reviewsInput);
     const url = "/api/movies?locale=" + encodeURIComponent(localeCode)
         + "&seed=" + encodeURIComponent(seedText)
-        + "&page=" + pageNumber;
+        + "&page=" + pageNumber
+        + "&likes=" + encodeURIComponent(String(likesAverage))
+        + "&reviews=" + encodeURIComponent(String(reviewsAverage));
     const response = await fetch(url);
     return await response.json();
 }
@@ -161,6 +167,14 @@ function renderTable(movies) {
         genreCell.textContent = movie.genre;
         row.appendChild(genreCell);
 
+        const likesCell = document.createElement("td");
+        likesCell.textContent = movie.likes;
+        row.appendChild(likesCell);
+
+        const reviewsCell = document.createElement("td");
+        reviewsCell.textContent = movie.reviews.length;
+        row.appendChild(reviewsCell);
+
         movieTableBody.appendChild(row);
     }
 }
@@ -192,6 +206,14 @@ function renderGallery() {
         const genreText = document.createElement("p");
         genreText.textContent = currentUi.genre + ": " + movie.genre;
         card.appendChild(genreText);
+
+        const likesText = document.createElement("p");
+        likesText.textContent = currentUi.likesCount + ": " + movie.likes;
+        card.appendChild(likesText);
+
+        const reviewsText = document.createElement("p");
+        reviewsText.textContent = currentUi.reviewsCount + ": " + movie.reviews.length;
+        card.appendChild(reviewsText);
 
         movieGallery.appendChild(card);
     }
