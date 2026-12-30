@@ -237,3 +237,8 @@ th {
 .gallery-sentinel {
     height: 24px;
 }
+
+.footer {
+    padding: 0 16px 16px;
+    font-size: 13px;
+}

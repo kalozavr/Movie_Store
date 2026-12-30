@@ -1,9 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>1d7a4342-0d98-4480-b428-6371067aa56e</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,8 +15,6 @@
 
   <ItemGroup>
     <PackageReference Include="Bogus" Version="35.6.5" />
-    <PackageReference Include="FFMpegCore" Version="6.0.0" />
-    <PackageReference Include="FFMpegCore.Extensions.Downloader" Version="6.0.0" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
   </ItemGroup>

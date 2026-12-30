@@ -11,4 +11,5 @@ public class LocaleData
     public List<string> Genres { get; set; } = new List<string>();
     public List<string> ReviewSentences { get; set; } = new List<string>();
     public List<string> TrailerPhrases { get; set; } = new List<string>();
+    public Dictionary<string, VideoSearch> VideoSearches { get; set; } = new Dictionary<string, VideoSearch>();
 }

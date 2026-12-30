@@ -16,15 +16,15 @@ public class MovieGenerator
         this.trailerGenerator = trailerGenerator;
     }
 
-    public Movie GenerateMovieAtIndex(string localeCode, string seedText, int index, double likesAverage, double reviewsAverage)
+    public Movie GenerateMovieAtIndex(string localeCode, string seedText, int index, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
     {
         int pageNumber = (index - 1) / PageSize + 1;
         int indexOnPage = (index - 1) % PageSize;
-        List<Movie> movies = GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage);
+        List<Movie> movies = GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage, clipsByGenre);
         return movies[indexOnPage];
     }
 
-    public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber, double likesAverage, double reviewsAverage)
+    public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
     {
         LocaleData locale = localeCatalog.GetLocale(localeCode);
         long userSeed = SeedHelper.HashSeedText(localeCode + "|" + seedText);
@@ -36,14 +36,14 @@ public class MovieGenerator
         {
             int movieSeed = pageRandom.Next();
             int index = (pageNumber - 1) * PageSize + i + 1;
-            Movie movie = GenerateMovie(locale, localeCode, seedText, movieSeed, index, likesAverage, reviewsAverage);
+            Movie movie = GenerateMovie(locale, localeCode, seedText, movieSeed, index, likesAverage, reviewsAverage, clipsByGenre);
             movies.Add(movie);
         }
 
         return movies;
     }
 
-    private Movie GenerateMovie(LocaleData locale, string localeCode, string seedText, int movieSeed, int index, double likesAverage, double reviewsAverage)
+    private Movie GenerateMovie(LocaleData locale, string localeCode, string seedText, int movieSeed, int index, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
     {
         Random random = new Random(movieSeed);
         Faker faker = new Faker(locale.FakerLocale);
@@ -74,11 +74,10 @@ public class MovieGenerator
             movie.Reviews.Add(GenerateReview(locale, reviewsRandom));
         }
 
-        movie.Trailer = trailerGenerator.Generate(locale, movie, trailerSeed);
+        movie.Trailer = trailerGenerator.Generate(locale, movie, clipsByGenre[movie.Genre], trailerSeed);
         movie.FreezeFrameUrl = "/api/freeze-frame?locale=" + Uri.EscapeDataString(localeCode)
             + "&seed=" + Uri.EscapeDataString(seedText)
-            + "&index=" + index
-            + "&movieSeed=" + movieSeed;
+            + "&index=" + index;
 
         return movie;
     }

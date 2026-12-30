@@ -7,3 +7,5 @@ services:
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: Pixabay__ApiKey
+        sync: false

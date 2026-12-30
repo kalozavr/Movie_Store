@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Caching.Memory;
 using Task6.Models;
 using Task6.Services;
 
@@ -10,22 +11,19 @@ if (!string.IsNullOrEmpty(port))
     builder.WebHost.UseUrls("http://0.0.0.0:" + port);
 }
 
+builder.Services.AddMemoryCache();
+
 var app = builder.Build();
 
+string pixabayApiKey = app.Configuration["Pixabay:ApiKey"] ?? "";
+
 string localesFolder = Path.Combine(app.Environment.ContentRootPath, "Locales");
-string clipsFolder = Path.Combine(app.Environment.WebRootPath, "clips");
-string ffmpegFolder = Path.Combine(app.Environment.ContentRootPath, "ffmpeg");
 
 LocaleCatalog localeCatalog = new LocaleCatalog(localesFolder);
-ClipLibrary clipLibrary = new ClipLibrary(clipsFolder, ffmpegFolder);
-await clipLibrary.EnsureCreatedAsync();
+IMemoryCache cache = app.Services.GetRequiredService<IMemoryCache>();
+PixabayService pixabayService = new PixabayService(cache, pixabayApiKey);
 
-if (args.Contains("--prepare-clips"))
-{
-    return;
-}
-
-TrailerGenerator trailerGenerator = new TrailerGenerator(clipLibrary);
+TrailerGenerator trailerGenerator = new TrailerGenerator();
 MovieGenerator movieGenerator = new MovieGenerator(localeCatalog, trailerGenerator);
 FreezeFrameGenerator freezeFrameGenerator = new FreezeFrameGenerator();
 
@@ -56,7 +54,7 @@ app.MapGet("/api/locale", (string? locale) =>
     return Results.Ok(localeData);
 });
 
-app.MapGet("/api/movies", (string? locale, string? seed, int? page, string? likes, string? reviews) =>
+app.MapGet("/api/movies", async (string? locale, string? seed, int? page, string? likes, string? reviews) =>
 {
     string localeCode = locale ?? "en-US";
     string seedText = seed ?? "";
@@ -97,11 +95,12 @@ app.MapGet("/api/movies", (string? locale, string? seed, int? page, string? like
         return Results.BadRequest("Likes and reviews must be between 0 and 10");
     }
 
-    List<Movie> movies = movieGenerator.GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage);
+    Dictionary<string, List<VideoClip>> clipsByGenre = await pixabayService.GetClipsByGenreAsync(localeCatalog.GetLocale(localeCode));
+    List<Movie> movies = movieGenerator.GeneratePage(localeCode, seedText, pageNumber, likesAverage, reviewsAverage, clipsByGenre);
     return Results.Ok(movies);
 });
 
-app.MapGet("/api/freeze-frame", (string? locale, string? seed, int? index, int? movieSeed) =>
+app.MapGet("/api/freeze-frame", async (string? locale, string? seed, int? index) =>
 {
     string localeCode = locale ?? "en-US";
     string seedText = seed ?? "";
@@ -117,10 +116,10 @@ app.MapGet("/api/freeze-frame", (string? locale, string? seed, int? index, int? 
         return Results.BadRequest("Index must be 1 or greater");
     }
 
-    Movie movie = movieGenerator.GenerateMovieAtIndex(localeCode, seedText, movieIndex, 5, 3);
-    int seedValue = movieSeed ?? movie.Index;
-    byte[] imageBytes = freezeFrameGenerator.Create(movie.Title, seedValue);
-    return Results.File(imageBytes, "image/png");
+    Dictionary<string, List<VideoClip>> clipsByGenre = await pixabayService.GetClipsByGenreAsync(localeCatalog.GetLocale(localeCode));
+    Movie movie = movieGenerator.GenerateMovieAtIndex(localeCode, seedText, movieIndex, 5, 3, clipsByGenre);
+    byte[] imageBytes = await freezeFrameGenerator.CreateAsync(movie.Title, movie.Trailer.ThumbnailUrl);
+    return Results.File(imageBytes, "image/jpeg");
 });
 
 app.Run();

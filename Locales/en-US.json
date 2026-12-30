@@ -21,7 +21,8 @@
     "trailer": "Trailer",
     "play": "Play",
     "likesCount": "Likes",
-    "reviewsCount": "Reviews"
+    "reviewsCount": "Reviews",
+    "videoCredit": "Videos from Pixabay"
   },
   "titleAdjectives": [
     "Dark",
@@ -132,5 +133,21 @@
     "A NEW LEGEND",
     "PREPARE YOURSELF",
     "IN A WORLD APART"
-  ]
+  ],
+  "videoSearches": {
+    "Action": { "query": "car driving night", "videoType": "film" },
+    "Comedy": { "query": "festival", "videoType": "film" },
+    "Drama": { "query": "rain window", "videoType": "film" },
+    "Horror": { "query": "foggy forest", "videoType": "film" },
+    "Science Fiction": { "query": "space stars", "videoType": "film" },
+    "Thriller": { "query": "storm clouds", "videoType": "film" },
+    "Romance": { "query": "couple sunset", "videoType": "film" },
+    "Adventure": { "query": "mountains aerial", "videoType": "film" },
+    "Fantasy": { "query": "castle", "videoType": "film" },
+    "Mystery": { "query": "dark alley", "videoType": "film" },
+    "Animation": { "query": "cartoon", "videoType": "animation" },
+    "Crime": { "query": "police lights", "videoType": "film" },
+    "Western": { "query": "horse running", "videoType": "film" },
+    "Documentary": { "query": "wildlife", "videoType": "film" }
+  }
 }

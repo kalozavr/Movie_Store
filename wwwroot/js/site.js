@@ -97,6 +97,7 @@ function applyUiText() {
     document.getElementById("genreHeader").textContent = currentUi.genre;
     previousPageButton.textContent = currentUi.previous;
     nextPageButton.textContent = currentUi.next;
+    document.getElementById("videoCreditLink").textContent = currentUi.videoCredit;
     updatePaginationControls();
 
     if (languageSelect.value === "ru-RU") {

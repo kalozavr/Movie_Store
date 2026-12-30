@@ -4,14 +4,7 @@ namespace Task6.Services;
 
 public class TrailerGenerator
 {
-    private readonly ClipLibrary clipLibrary;
-
-    public TrailerGenerator(ClipLibrary clipLibrary)
-    {
-        this.clipLibrary = clipLibrary;
-    }
-
-    public TrailerScript Generate(LocaleData locale, Movie movie, int trailerSeed)
+    public TrailerScript Generate(LocaleData locale, Movie movie, List<VideoClip> clips, int trailerSeed)
     {
         Random random = new Random(trailerSeed);
         TrailerScript script = new TrailerScript();
@@ -21,10 +14,12 @@ public class TrailerGenerator
         int clipCount = random.Next(2, 4);
         for (int i = 0; i < clipCount; i++)
         {
-            script.Scenes.Add(CreateClipScene(random));
+            VideoClip clip = clips[random.Next(clips.Count)];
+            script.Scenes.Add(CreateClipScene(clip, random));
 
             if (i == 0)
             {
+                script.ThumbnailUrl = clip.ThumbnailUrl;
                 string phrase = locale.TrailerPhrases[random.Next(locale.TrailerPhrases.Count)];
                 script.Scenes.Add(CreateTextScene("phrase", phrase, random, 1.0));
             }
@@ -57,15 +52,14 @@ public class TrailerGenerator
         return scene;
     }
 
-    private TrailerScene CreateClipScene(Random random)
+    private TrailerScene CreateClipScene(VideoClip clip, Random random)
     {
-        int clipNumber = random.Next(1, ClipLibrary.ClipCount + 1);
         string[] transitions = ["cut", "fade", "wipe"];
 
         TrailerScene scene = new TrailerScene();
         scene.Type = "clip";
-        scene.ClipNumber = clipNumber;
-        scene.Text = clipLibrary.GetClipUrl(clipNumber);
+        scene.ClipNumber = clip.Id;
+        scene.Text = clip.VideoUrl;
         scene.Transition = transitions[random.Next(transitions.Length)];
         scene.Duration = 1.4 + random.NextDouble() * 0.4;
         scene.Zoom = 1.0 + random.NextDouble() * 0.25;

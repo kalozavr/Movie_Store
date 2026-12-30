@@ -21,7 +21,8 @@
     "trailer": "Трейлер",
     "play": "Смотреть",
     "likesCount": "Лайки",
-    "reviewsCount": "Отзывы"
+    "reviewsCount": "Отзывы",
+    "videoCredit": "Видео с Pixabay"
   },
   "titleAdjectives": [
     "Тёмный",
@@ -132,5 +133,21 @@
     "НОВАЯ ЛЕГЕНДА",
     "ПРИГОТОВЬТЕСЬ",
     "В ДРУГОМ МИРЕ"
-  ]
+  ],
+  "videoSearches": {
+    "Боевик": { "query": "car driving night", "videoType": "film" },
+    "Комедия": { "query": "festival", "videoType": "film" },
+    "Драма": { "query": "rain window", "videoType": "film" },
+    "Ужасы": { "query": "foggy forest", "videoType": "film" },
+    "Фантастика": { "query": "space stars", "videoType": "film" },
+    "Триллер": { "query": "storm clouds", "videoType": "film" },
+    "Мелодрама": { "query": "couple sunset", "videoType": "film" },
+    "Приключения": { "query": "mountains aerial", "videoType": "film" },
+    "Фэнтези": { "query": "castle", "videoType": "film" },
+    "Детектив": { "query": "dark alley", "videoType": "film" },
+    "Мультфильм": { "query": "cartoon", "videoType": "animation" },
+    "Криминал": { "query": "police lights", "videoType": "film" },
+    "Вестерн": { "query": "horse running", "videoType": "film" },
+    "Документальный": { "query": "wildlife", "videoType": "film" }
+  }
 }
