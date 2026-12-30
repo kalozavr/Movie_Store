@@ -8,17 +8,10 @@ public class FreezeFrameGenerator
     private const int Width = 640;
     private const int Height = 360;
 
-    private readonly HttpClient httpClient = new HttpClient();
-    private readonly MemoryCache thumbnailCache;
+    private static readonly SKSamplingOptions Sampling = new SKSamplingOptions(SKFilterMode.Linear);
 
-    public FreezeFrameGenerator()
-    {
-        httpClient.Timeout = TimeSpan.FromSeconds(10);
-
-        MemoryCacheOptions cacheOptions = new MemoryCacheOptions();
-        cacheOptions.SizeLimit = 300;
-        thumbnailCache = new MemoryCache(cacheOptions);
-    }
+    private readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly MemoryCache _thumbnailCache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 300 });
 
     public async Task<byte[]> CreateAsync(string title, string thumbnailUrl)
     {
@@ -31,7 +24,7 @@ public class FreezeFrameGenerator
         if (thumbnailBytes != null)
         {
             using SKBitmap thumbnail = SKBitmap.Decode(thumbnailBytes);
-            canvas.DrawBitmap(thumbnail, 0, 0, new SKSamplingOptions(SKFilterMode.Linear));
+            canvas.DrawBitmap(thumbnail, 0, 0, Sampling);
         }
 
         DrawTitle(canvas, title);
@@ -42,16 +35,40 @@ public class FreezeFrameGenerator
 
     private async Task<byte[]?> GetThumbnailAsync(string thumbnailUrl)
     {
-        byte[]? cachedBytes = thumbnailCache.Get<byte[]>(thumbnailUrl);
+        byte[]? cachedBytes = _thumbnailCache.Get<byte[]>(thumbnailUrl);
         if (cachedBytes != null)
         {
             return cachedBytes;
         }
 
-        byte[] downloadedBytes;
+        byte[]? downloadedBytes = await DownloadAsync(thumbnailUrl);
+        if (downloadedBytes == null)
+        {
+            return null;
+        }
+
+        using SKImage image = SKImage.FromEncodedData(downloadedBytes);
+        if (image == null)
+        {
+            return null;
+        }
+
+        byte[] resizedBytes = ResizeToFill(image);
+        MemoryCacheEntryOptions entryOptions = new MemoryCacheEntryOptions
+        {
+            Size = 1,
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24)
+        };
+        _thumbnailCache.Set(thumbnailUrl, resizedBytes, entryOptions);
+
+        return resizedBytes;
+    }
+
+    private async Task<byte[]?> DownloadAsync(string url)
+    {
         try
         {
-            downloadedBytes = await httpClient.GetByteArrayAsync(thumbnailUrl);
+            return await _httpClient.GetByteArrayAsync(url);
         }
         catch (HttpRequestException)
         {
@@ -61,21 +78,6 @@ public class FreezeFrameGenerator
         {
             return null;
         }
-
-        using SKImage? image = SKImage.FromEncodedData(downloadedBytes);
-        if (image == null)
-        {
-            return null;
-        }
-
-        byte[] resizedBytes = ResizeToFill(image);
-
-        MemoryCacheEntryOptions entryOptions = new MemoryCacheEntryOptions();
-        entryOptions.Size = 1;
-        entryOptions.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-        thumbnailCache.Set(thumbnailUrl, resizedBytes, entryOptions);
-
-        return resizedBytes;
     }
 
     private byte[] ResizeToFill(SKImage image)
@@ -83,13 +85,11 @@ public class FreezeFrameGenerator
         float scale = Math.Max((float)Width / image.Width, (float)Height / image.Height);
         float scaledWidth = image.Width * scale;
         float scaledHeight = image.Height * scale;
-        float left = (Width - scaledWidth) / 2;
-        float top = (Height - scaledHeight) / 2;
-        SKRect destination = new SKRect(left, top, left + scaledWidth, top + scaledHeight);
+        SKRect destination = SKRect.Create((Width - scaledWidth) / 2, (Height - scaledHeight) / 2, scaledWidth, scaledHeight);
 
         using SKBitmap bitmap = new SKBitmap(Width, Height);
         using SKCanvas canvas = new SKCanvas(bitmap);
-        canvas.DrawImage(image, destination, new SKSamplingOptions(SKFilterMode.Linear));
+        canvas.DrawImage(image, destination, Sampling);
         canvas.Flush();
 
         return EncodeJpeg(bitmap);
@@ -97,12 +97,7 @@ public class FreezeFrameGenerator
 
     private void DrawTitle(SKCanvas canvas, string title)
     {
-        string fontFamily = "DejaVu Sans";
-        if (OperatingSystem.IsWindows())
-        {
-            fontFamily = "Segoe UI";
-        }
-
+        string fontFamily = OperatingSystem.IsWindows() ? "Segoe UI" : "DejaVu Sans";
         using SKTypeface typeface = SKTypeface.FromFamilyName(fontFamily, SKFontStyle.Bold);
         using SKFont font = new SKFont(typeface, 40);
 
@@ -113,19 +108,12 @@ public class FreezeFrameGenerator
             font.Size = font.Size * maxTextWidth / textWidth;
         }
 
-        using SKPaint shadePaint = new SKPaint();
-        shadePaint.Color = new SKColor(0, 0, 0, 110);
-        canvas.DrawRect(new SKRect(0, 0, Width, Height), shadePaint);
-
-        using SKPaint shadowPaint = new SKPaint();
-        shadowPaint.Color = new SKColor(0, 0, 0, 200);
-        shadowPaint.IsAntialias = true;
-
-        using SKPaint textPaint = new SKPaint();
-        textPaint.Color = SKColors.White;
-        textPaint.IsAntialias = true;
+        using SKPaint shadePaint = new SKPaint { Color = new SKColor(0, 0, 0, 110) };
+        using SKPaint shadowPaint = new SKPaint { Color = new SKColor(0, 0, 0, 200), IsAntialias = true };
+        using SKPaint textPaint = new SKPaint { Color = SKColors.White, IsAntialias = true };
 
         float textY = Height / 2f + font.Size / 3;
+        canvas.DrawRect(0, 0, Width, Height, shadePaint);
         canvas.DrawText(title, Width / 2f + 2, textY + 2, SKTextAlign.Center, font, shadowPaint);
         canvas.DrawText(title, Width / 2f, textY, SKTextAlign.Center, font, textPaint);
     }

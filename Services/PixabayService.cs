@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Caching.Memory;
 using Task6.Models;
 
@@ -5,14 +6,14 @@ namespace Task6.Services;
 
 public class PixabayService
 {
-    private readonly HttpClient httpClient = new HttpClient();
-    private readonly IMemoryCache cache;
-    private readonly string apiKey;
+    private readonly HttpClient _httpClient = new HttpClient();
+    private readonly IMemoryCache _cache;
+    private readonly string _apiKey;
 
     public PixabayService(IMemoryCache cache, string apiKey)
     {
-        this.cache = cache;
-        this.apiKey = apiKey;
+        _cache = cache;
+        _apiKey = apiKey;
     }
 
     public async Task<Dictionary<string, List<VideoClip>>> GetClipsByGenreAsync(LocaleData locale)
@@ -36,47 +37,62 @@ public class PixabayService
 
     private async Task<List<VideoClip>> SearchClipsAsync(VideoSearch search)
     {
-        string cacheKey = search.VideoType + "|" + search.Query;
-        List<VideoClip>? cachedClips = cache.Get<List<VideoClip>>(cacheKey);
+        string cacheKey = $"{search.VideoType}|{search.Query}";
+        List<VideoClip>? cachedClips = _cache.Get<List<VideoClip>>(cacheKey);
         if (cachedClips != null)
         {
             return cachedClips;
         }
 
-        string url = "https://pixabay.com/api/videos/?key=" + Uri.EscapeDataString(apiKey)
-            + "&q=" + Uri.EscapeDataString(search.Query)
-            + "&video_type=" + Uri.EscapeDataString(search.VideoType)
-            + "&safesearch=true&per_page=100";
-
-        PixabayResponse? response = await httpClient.GetFromJsonAsync<PixabayResponse>(url);
+        PixabayResponse response = await _httpClient.GetFromJsonAsync<PixabayResponse>(BuildSearchUrl(search)) ?? new PixabayResponse();
         List<VideoClip> clips = new List<VideoClip>();
 
-        if (response != null)
+        foreach (PixabayVideo video in response.Hits)
         {
-            foreach (PixabayVideo video in response.Hits)
+            if (IsUsable(video))
             {
-                PixabayVideoFile file = video.Videos.Tiny;
-                if (file.Width <= file.Height || video.Duration < 5)
-                {
-                    continue;
-                }
-
-                VideoClip clip = new VideoClip();
-                clip.Id = video.Id;
-                clip.VideoUrl = file.Url;
-                clip.ThumbnailUrl = file.Thumbnail;
-                clip.Duration = video.Duration;
-                clips.Add(clip);
+                clips.Add(ToVideoClip(video));
             }
         }
 
         if (clips.Count == 0)
         {
-            throw new InvalidOperationException("Pixabay returned no videos for: " + search.Query);
+            throw new InvalidOperationException($"Pixabay returned no videos for: {search.Query}");
         }
 
-        clips.Sort((first, second) => first.Id.CompareTo(second.Id));
-        cache.Set(cacheKey, clips, TimeSpan.FromHours(24));
+        clips = clips.OrderBy(clip => clip.Id).ToList();
+        _cache.Set(cacheKey, clips, TimeSpan.FromHours(24));
         return clips;
+    }
+
+    private string BuildSearchUrl(VideoSearch search)
+    {
+        Dictionary<string, string?> parameters = new Dictionary<string, string?>
+        {
+            ["key"] = _apiKey,
+            ["q"] = search.Query,
+            ["video_type"] = search.VideoType,
+            ["safesearch"] = "true",
+            ["per_page"] = "100"
+        };
+
+        return QueryHelpers.AddQueryString("https://pixabay.com/api/videos/", parameters);
+    }
+
+    private bool IsUsable(PixabayVideo video)
+    {
+        PixabayVideoFile file = video.Videos.Tiny;
+        return file.Width > file.Height && video.Duration >= 5;
+    }
+
+    private VideoClip ToVideoClip(PixabayVideo video)
+    {
+        return new VideoClip
+        {
+            Id = video.Id,
+            VideoUrl = video.Videos.Tiny.Url,
+            ThumbnailUrl = video.Videos.Tiny.Thumbnail,
+            Duration = video.Duration
+        };
     }
 }

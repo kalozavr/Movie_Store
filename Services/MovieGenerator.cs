@@ -1,4 +1,5 @@
 using Bogus;
+using Microsoft.AspNetCore.WebUtilities;
 using Task6.Models;
 
 namespace Task6.Services;
@@ -7,13 +8,13 @@ public class MovieGenerator
 {
     public const int PageSize = 10;
 
-    private readonly LocaleCatalog localeCatalog;
-    private readonly TrailerGenerator trailerGenerator;
+    private readonly LocaleCatalog _localeCatalog;
+    private readonly TrailerGenerator _trailerGenerator;
 
     public MovieGenerator(LocaleCatalog localeCatalog, TrailerGenerator trailerGenerator)
     {
-        this.localeCatalog = localeCatalog;
-        this.trailerGenerator = trailerGenerator;
+        _localeCatalog = localeCatalog;
+        _trailerGenerator = trailerGenerator;
     }
 
     public Movie GenerateMovieAtIndex(string localeCode, string seedText, int index, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
@@ -26,69 +27,98 @@ public class MovieGenerator
 
     public List<Movie> GeneratePage(string localeCode, string seedText, int pageNumber, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
     {
-        LocaleData locale = localeCatalog.GetLocale(localeCode);
-        long userSeed = SeedHelper.HashSeedText(localeCode + "|" + seedText);
+        LocaleData locale = _localeCatalog.GetLocale(localeCode);
+        long userSeed = SeedHelper.HashSeedText($"{localeCode}|{seedText}");
         long pageSeed = SeedHelper.CombineWithPage(userSeed, pageNumber);
-        Random pageRandom = new Random(SeedHelper.ToRandomSeed(pageSeed));
+        Randomizer pageRandom = new Randomizer(SeedHelper.ToRandomSeed(pageSeed));
 
         List<Movie> movies = new List<Movie>();
-        for (int i = 0; i < PageSize; i++)
+        for (int i = 1; i <= PageSize; i++)
         {
-            int movieSeed = pageRandom.Next();
-            int index = (pageNumber - 1) * PageSize + i + 1;
-            Movie movie = GenerateMovie(locale, localeCode, seedText, movieSeed, index, likesAverage, reviewsAverage, clipsByGenre);
+            Movie movie = GenerateMovie(locale, pageRandom.Int(), likesAverage, reviewsAverage, clipsByGenre);
+            movie.Index = (pageNumber - 1) * PageSize + i;
+            movie.FreezeFrameUrl = BuildFreezeFrameUrl(localeCode, seedText, movie.Index);
             movies.Add(movie);
         }
 
         return movies;
     }
 
-    private Movie GenerateMovie(LocaleData locale, string localeCode, string seedText, int movieSeed, int index, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
+    private Movie GenerateMovie(LocaleData locale, int movieSeed, double likesAverage, double reviewsAverage, Dictionary<string, List<VideoClip>> clipsByGenre)
     {
-        Random random = new Random(movieSeed);
-        Faker faker = new Faker(locale.FakerLocale);
-        faker.Random = new Randomizer(movieSeed);
+        Randomizer random = new Randomizer(movieSeed);
+        Randomizer likesRandom = new Randomizer(random.Int());
+        Randomizer reviewsRandom = new Randomizer(random.Int());
+        int trailerSeed = random.Int();
 
-        Movie movie = new Movie();
-        movie.Index = index;
-        movie.Title = GenerateTitle(locale, random);
-        movie.Year = random.Next(1980, 2027);
-        movie.Genre = locale.Genres[random.Next(locale.Genres.Count)];
-
-        int actorCount = random.Next(2, 5);
-        for (int i = 0; i < actorCount; i++)
+        Movie movie = new Movie
         {
-            movie.Actors.Add(faker.Name.FullName());
-        }
+            Title = GenerateTitle(locale, random),
+            Year = random.Int(1980, 2026),
+            Genre = random.ListItem(locale.Genres),
+            Actors = GenerateActors(locale, random),
+            Likes = GenerateAverageCount(likesRandom, likesAverage),
+            Reviews = GenerateReviews(locale, reviewsRandom, reviewsAverage)
+        };
 
-        int likesSeed = random.Next();
-        int reviewsSeed = random.Next();
-        int trailerSeed = random.Next();
-        Random likesRandom = new Random(likesSeed);
-        Random reviewsRandom = new Random(reviewsSeed);
-
-        movie.Likes = GenerateAverageCount(likesRandom, likesAverage);
-        int reviewCount = GenerateAverageCount(reviewsRandom, reviewsAverage);
-        for (int i = 0; i < reviewCount; i++)
-        {
-            movie.Reviews.Add(GenerateReview(locale, reviewsRandom));
-        }
-
-        movie.Trailer = trailerGenerator.Generate(locale, movie, clipsByGenre[movie.Genre], trailerSeed);
-        movie.FreezeFrameUrl = "/api/freeze-frame?locale=" + Uri.EscapeDataString(localeCode)
-            + "&seed=" + Uri.EscapeDataString(seedText)
-            + "&index=" + index;
-
+        movie.Trailer = _trailerGenerator.Generate(locale, movie, clipsByGenre[movie.Genre], trailerSeed);
         return movie;
     }
 
-    private int GenerateAverageCount(Random random, double average)
+    private string GenerateTitle(LocaleData locale, Randomizer random)
     {
-        int wholeCount = (int)Math.Floor(average);
-        double fraction = average - wholeCount;
-        int count = wholeCount;
+        string adjective = random.ListItem(locale.TitleAdjectives);
+        string noun = random.ListItem(locale.TitleNouns);
+        string ending = random.ListItem(locale.TitleEndings);
 
-        if (random.NextDouble() < fraction)
+        string[] titles = [$"{adjective} {noun}", $"{adjective} {noun} {ending}", $"{noun} {ending}"];
+        return random.ArrayElement(titles);
+    }
+
+    private List<string> GenerateActors(LocaleData locale, Randomizer random)
+    {
+        Faker faker = new Faker(locale.FakerLocale) { Random = random };
+        int actorCount = random.Int(2, 4);
+
+        List<string> actors = new List<string>();
+        for (int i = 0; i < actorCount; i++)
+        {
+            actors.Add(faker.Name.FullName());
+        }
+
+        return actors;
+    }
+
+    private List<string> GenerateReviews(LocaleData locale, Randomizer random, double reviewsAverage)
+    {
+        int reviewCount = GenerateAverageCount(random, reviewsAverage);
+
+        List<string> reviews = new List<string>();
+        for (int i = 0; i < reviewCount; i++)
+        {
+            reviews.Add(GenerateReview(locale, random));
+        }
+
+        return reviews;
+    }
+
+    private string GenerateReview(LocaleData locale, Randomizer random)
+    {
+        string review = random.ListItem(locale.ReviewSentences);
+        if (random.Bool())
+        {
+            review += " " + random.ListItem(locale.ReviewSentences);
+        }
+
+        return review;
+    }
+
+    private int GenerateAverageCount(Randomizer random, double average)
+    {
+        int count = (int)Math.Floor(average);
+        double fraction = average - count;
+
+        if (random.Double() < fraction)
         {
             count++;
         }
@@ -96,35 +126,15 @@ public class MovieGenerator
         return count;
     }
 
-    private string GenerateReview(LocaleData locale, Random random)
+    private string BuildFreezeFrameUrl(string localeCode, string seedText, int index)
     {
-        string firstSentence = locale.ReviewSentences[random.Next(locale.ReviewSentences.Count)];
-        if (random.Next(2) == 0)
+        Dictionary<string, string?> parameters = new Dictionary<string, string?>
         {
-            return firstSentence;
-        }
+            ["locale"] = localeCode,
+            ["seed"] = seedText,
+            ["index"] = index.ToString()
+        };
 
-        string secondSentence = locale.ReviewSentences[random.Next(locale.ReviewSentences.Count)];
-        return firstSentence + " " + secondSentence;
-    }
-
-    private string GenerateTitle(LocaleData locale, Random random)
-    {
-        string adjective = locale.TitleAdjectives[random.Next(locale.TitleAdjectives.Count)];
-        string noun = locale.TitleNouns[random.Next(locale.TitleNouns.Count)];
-        string ending = locale.TitleEndings[random.Next(locale.TitleEndings.Count)];
-        int titleStyle = random.Next(3);
-
-        if (titleStyle == 0)
-        {
-            return adjective + " " + noun;
-        }
-
-        if (titleStyle == 1)
-        {
-            return adjective + " " + noun + " " + ending;
-        }
-
-        return noun + " " + ending;
+        return QueryHelpers.AddQueryString("/api/freeze-frame", parameters);
     }
 }
