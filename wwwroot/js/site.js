@@ -12,589 +12,318 @@ const galleryView = document.getElementById("galleryView");
 const tableViewButton = document.getElementById("tableViewButton");
 const galleryViewButton = document.getElementById("galleryViewButton");
 const movieGallery = document.getElementById("movieGallery");
-const gallerySentinel = document.getElementById("gallerySentinel");
 
-let currentUi = null;
+let currentUi = {};
 let currentPage = 1;
 let currentView = "table";
-let galleryPage = 0;
+let tableMovies = [];
 let galleryMovies = [];
-let isLoadingGallery = false;
-let isReloadingGallery = false;
-let expandedTableIndexes = [];
-let expandedGalleryIndexes = [];
-let trailerPlaybackId = 0;
+let galleryPage = 0;
+let galleryScroll = null;
+let galleryReloadId = 0;
+const expandedTableIndexes = new Set();
+const expandedGalleryIndexes = new Set();
+
+function createElement(tag, properties) {
+    return Object.assign(document.createElement(tag), properties);
+}
+
+function createText(tag, text) {
+    return createElement(tag, { textContent: text });
+}
+
+function createFreezeImage(movie, className) {
+    return createElement("img", { className: className, src: movie.freezeFrameUrl, alt: movie.title });
+}
+
+function toggleExpanded(expandedIndexes, index) {
+    stopTrailerPlayback();
+    if (expandedIndexes.has(index)) {
+        expandedIndexes.delete(index);
+    } else {
+        expandedIndexes.add(index);
+    }
+}
 
 function createRandomSeed() {
-    const bytes = new Uint8Array(6);
-    crypto.getRandomValues(bytes);
-
-    let value = 0;
-    for (let i = 0; i < bytes.length; i++) {
-        value = value * 256 + bytes[i];
-    }
-
-    return String(value);
+    return String(Math.floor(Math.random() * 2 ** 48));
 }
 
 function clampAverage(input) {
-    let value = Number(input.value);
-    if (Number.isNaN(value)) {
-        value = 0;
-    }
-
-    if (value < 0) {
-        value = 0;
-    }
-
-    if (value > 10) {
-        value = 10;
-    }
-
-    input.value = String(value);
+    const value = Math.min(Math.max(Number(input.value) || 0, 0), 10);
+    input.value = value;
     return value;
 }
 
+async function fetchJson(url) {
+    const response = await fetch(url);
+    return response.json();
+}
+
+function buildMoviesUrl(page) {
+    const params = new URLSearchParams({
+        locale: languageSelect.value,
+        seed: seedInput.value,
+        page: page,
+        likes: clampAverage(likesInput),
+        reviews: clampAverage(reviewsInput)
+    });
+    return `/api/movies?${params}`;
+}
+
+function fetchMovies(page) {
+    return fetchJson(buildMoviesUrl(page));
+}
+
 async function loadLanguageNames() {
-    const response = await fetch("/api/languages");
-    const names = await response.json();
+    const names = await fetchJson("/api/languages");
     const selectedLocale = languageSelect.value;
 
-    languageSelect.innerHTML = "";
-    const localeCodes = Object.keys(names);
-    for (let i = 0; i < localeCodes.length; i++) {
-        const localeCode = localeCodes[i];
-        const option = document.createElement("option");
-        option.value = localeCode;
-        option.textContent = names[localeCode];
-        languageSelect.appendChild(option);
+    languageSelect.replaceChildren();
+    for (const [code, name] of Object.entries(names)) {
+        languageSelect.add(new Option(name, code));
     }
 
     languageSelect.value = selectedLocale;
 }
 
 async function loadLocale() {
-    const localeCode = languageSelect.value;
-    const response = await fetch("/api/locale?locale=" + encodeURIComponent(localeCode));
-    const localeData = await response.json();
+    const localeData = await fetchJson(`/api/locale?locale=${encodeURIComponent(languageSelect.value)}`);
     currentUi = localeData.ui;
-    applyUiText();
-}
+    document.documentElement.lang = languageSelect.value;
 
-function applyUiText() {
-    document.title = currentUi.pageTitle;
-    document.getElementById("languageLabel").textContent = currentUi.language;
-    document.getElementById("seedLabel").textContent = currentUi.seed;
-    randomSeedButton.textContent = currentUi.randomSeed;
-    document.getElementById("likesLabel").textContent = currentUi.likes;
-    document.getElementById("reviewsLabel").textContent = currentUi.reviews;
-    tableViewButton.textContent = currentUi.table;
-    galleryViewButton.textContent = currentUi.gallery;
-    document.getElementById("indexHeader").textContent = currentUi.index;
-    document.getElementById("titleHeader").textContent = currentUi.title;
-    document.getElementById("actorsHeader").textContent = currentUi.actors;
-    document.getElementById("yearHeader").textContent = currentUi.year;
-    document.getElementById("genreHeader").textContent = currentUi.genre;
-    previousPageButton.textContent = currentUi.previous;
-    nextPageButton.textContent = currentUi.next;
-    document.getElementById("videoCreditLink").textContent = currentUi.videoCredit;
-    updatePaginationControls();
-
-    if (languageSelect.value === "ru-RU") {
-        document.documentElement.lang = "ru";
-    } else {
-        document.documentElement.lang = "en";
+    for (const element of document.querySelectorAll("[data-i18n]")) {
+        element.textContent = currentUi[element.dataset.i18n];
     }
-
-    if (galleryMovies.length > 0) {
-        renderGallery();
-    }
-}
-
-function updatePaginationControls() {
-    if (currentUi != null) {
-        pageLabel.textContent = currentUi.page + " " + currentPage;
-    }
-
-    previousPageButton.disabled = currentPage === 1;
-}
-
-async function fetchMovies(pageNumber) {
-    const localeCode = languageSelect.value;
-    const seedText = seedInput.value;
-    clampAverage(likesInput);
-    clampAverage(reviewsInput);
-
-    const likesAverage = clampAverage(likesInput);
-    const reviewsAverage = clampAverage(reviewsInput);
-    const url = "/api/movies?locale=" + encodeURIComponent(localeCode)
-        + "&seed=" + encodeURIComponent(seedText)
-        + "&page=" + pageNumber
-        + "&likes=" + encodeURIComponent(String(likesAverage))
-        + "&reviews=" + encodeURIComponent(String(reviewsAverage));
-    const response = await fetch(url);
-    return await response.json();
-}
-
-async function loadMovies() {
-    const movies = await fetchMovies(currentPage);
-    renderTable(movies);
-    updatePaginationControls();
-}
-
-function renderTable(movies) {
-    movieTableBody.innerHTML = "";
-
-    for (let i = 0; i < movies.length; i++) {
-        const movie = movies[i];
-        const row = document.createElement("tr");
-        row.className = "movie-row";
-
-        const indexCell = document.createElement("td");
-        indexCell.textContent = movie.index;
-        row.appendChild(indexCell);
-
-        const titleCell = document.createElement("td");
-        titleCell.textContent = movie.title;
-        row.appendChild(titleCell);
-
-        const actorsCell = document.createElement("td");
-        actorsCell.textContent = movie.actors.join(", ");
-        row.appendChild(actorsCell);
-
-        const yearCell = document.createElement("td");
-        yearCell.textContent = movie.year;
-        row.appendChild(yearCell);
-
-        const genreCell = document.createElement("td");
-        genreCell.textContent = movie.genre;
-        row.appendChild(genreCell);
-
-        row.addEventListener("click", function () {
-            toggleTableDetails(movie);
-        });
-
-        movieTableBody.appendChild(row);
-
-        if (expandedTableIndexes.indexOf(movie.index) !== -1) {
-            movieTableBody.appendChild(createTableDetailsRow(movie));
-        }
-    }
-}
-
-function toggleTableDetails(movie) {
-    stopTrailerPlayback();
-    const existingIndex = expandedTableIndexes.indexOf(movie.index);
-    if (existingIndex === -1) {
-        expandedTableIndexes.push(movie.index);
-    } else {
-        expandedTableIndexes.splice(existingIndex, 1);
-    }
-
-    loadMovies();
-}
-
-function createTableDetailsRow(movie) {
-    const detailsRow = document.createElement("tr");
-    detailsRow.className = "movie-details-row";
-
-    const detailsCell = document.createElement("td");
-    detailsCell.colSpan = 5;
-    detailsCell.appendChild(createMovieDetails(movie));
-    detailsRow.appendChild(detailsCell);
-
-    return detailsRow;
-}
-
-function stopTrailerPlayback() {
-    trailerPlaybackId++;
-}
-
-function wait(milliseconds) {
-    return new Promise(function (resolve) {
-        setTimeout(resolve, milliseconds);
-    });
-}
-
-function waitForVideo(video) {
-    return new Promise(function (resolve) {
-        video.onloadeddata = function () {
-            resolve();
-        };
-
-        video.onerror = function () {
-            resolve();
-        };
-    });
-}
-
-function createTrailerBlock(movie) {
-    const trailerBlock = document.createElement("div");
-    trailerBlock.className = "trailer-block";
-
-    const trailerTitle = document.createElement("p");
-    trailerTitle.textContent = currentUi.trailer;
-    trailerBlock.appendChild(trailerTitle);
-
-    const player = document.createElement("div");
-    player.className = "trailer-player";
-
-    const freezeImage = document.createElement("img");
-    freezeImage.className = "trailer-freeze";
-    freezeImage.src = movie.freezeFrameUrl;
-    freezeImage.alt = movie.title;
-    player.appendChild(freezeImage);
-
-    const stage = document.createElement("div");
-    stage.className = "trailer-stage";
-    stage.hidden = true;
-
-    const clipVideo = document.createElement("video");
-    clipVideo.className = "trailer-clip";
-    clipVideo.muted = true;
-    clipVideo.playsInline = true;
-    clipVideo.loop = true;
-    stage.appendChild(clipVideo);
-
-    const caption = document.createElement("div");
-    caption.className = "trailer-caption";
-    stage.appendChild(caption);
-
-    player.appendChild(stage);
-    trailerBlock.appendChild(player);
-
-    const playButton = document.createElement("button");
-    playButton.className = "trailer-play-button";
-    playButton.type = "button";
-    playButton.textContent = currentUi.play;
-    playButton.addEventListener("click", function (event) {
-        event.stopPropagation();
-        playTrailer(movie, freezeImage, stage, clipVideo, caption, playButton);
-    });
-    trailerBlock.appendChild(playButton);
-
-    trailerBlock.addEventListener("click", function (event) {
-        event.stopPropagation();
-    });
-
-    return trailerBlock;
-}
-
-async function playTrailer(movie, freezeImage, stage, clipVideo, caption, playButton) {
-    stopTrailerPlayback();
-    const playbackId = trailerPlaybackId;
-
-    freezeImage.hidden = true;
-    stage.hidden = false;
-    playButton.hidden = true;
-
-    const scenes = movie.trailer.scenes;
-    for (let i = 0; i < scenes.length; i++) {
-        if (playbackId !== trailerPlaybackId) {
-            return;
-        }
-
-        const scene = scenes[i];
-        stage.className = "trailer-stage";
-        if (scene.transition === "fade" || scene.transition === "wipe") {
-            stage.classList.add("transition-" + scene.transition);
-        }
-
-        if (scene.type === "clip") {
-            caption.hidden = true;
-            clipVideo.hidden = false;
-            const videoReady = waitForVideo(clipVideo);
-            clipVideo.src = scene.text;
-            clipVideo.load();
-            clipVideo.playbackRate = scene.speed;
-            clipVideo.style.transform = "scale(" + scene.zoom + ")";
-            clipVideo.style.filter = "hue-rotate(" + scene.hue + "deg) saturate(" + scene.saturation + ") brightness(" + scene.brightness + ")";
-            await videoReady;
-
-            if (playbackId !== trailerPlaybackId) {
-                return;
-            }
-
-            try {
-                await clipVideo.play();
-            } catch (error) {
-            }
-        } else {
-            clipVideo.pause();
-            clipVideo.hidden = true;
-            caption.hidden = false;
-            caption.textContent = scene.text;
-            caption.style.fontSize = scene.fontSize + "px";
-            caption.style.color = scene.textColor;
-            caption.className = "trailer-caption anim-" + scene.animation;
-        }
-
-        await wait(scene.duration * 1000);
-    }
-
-    if (playbackId !== trailerPlaybackId) {
-        return;
-    }
-
-    clipVideo.pause();
-    stage.hidden = true;
-    freezeImage.hidden = false;
-    playButton.hidden = false;
 }
 
 function createMovieDetails(movie) {
-    const details = document.createElement("div");
-    details.className = "movie-details";
-    details.appendChild(createTrailerBlock(movie));
-
-    const likesText = document.createElement("p");
-    likesText.textContent = currentUi.likesCount + ": " + movie.likes;
-    details.appendChild(likesText);
-
-    const reviewsTitle = document.createElement("p");
-    reviewsTitle.textContent = currentUi.reviewsCount + ": " + movie.reviews.length;
-    details.appendChild(reviewsTitle);
-
+    const details = createElement("div", { className: "movie-details" });
     const reviewsList = document.createElement("ul");
-    for (let i = 0; i < movie.reviews.length; i++) {
-        const reviewItem = document.createElement("li");
-        reviewItem.textContent = movie.reviews[i];
-        reviewsList.appendChild(reviewItem);
-    }
-    details.appendChild(reviewsList);
 
+    for (const review of movie.reviews) {
+        reviewsList.append(createText("li", review));
+    }
+
+    details.append(
+        createTrailerBlock(movie),
+        createText("p", `${currentUi.likesCount}: ${movie.likes}`),
+        createText("p", `${currentUi.reviewsCount}: ${movie.reviews.length}`),
+        reviewsList
+    );
     return details;
 }
 
-function renderGallery() {
-    movieGallery.innerHTML = "";
+async function loadMovies() {
+    tableMovies = await fetchMovies(currentPage);
+    renderTable();
+    pageLabel.textContent = `${currentUi.page} ${currentPage}`;
+    previousPageButton.disabled = currentPage === 1;
+}
 
-    for (let i = 0; i < galleryMovies.length; i++) {
-        const movie = galleryMovies[i];
-        const card = document.createElement("article");
-        card.className = "movie-card";
+function renderTable() {
+    movieTableBody.replaceChildren();
 
-        const freezeImage = document.createElement("img");
-        freezeImage.className = "gallery-freeze";
-        freezeImage.src = movie.freezeFrameUrl;
-        freezeImage.alt = movie.title;
-        card.appendChild(freezeImage);
-
-        const indexText = document.createElement("p");
-        indexText.textContent = currentUi.index + " " + movie.index;
-        card.appendChild(indexText);
-
-        const titleText = document.createElement("h2");
-        titleText.textContent = movie.title;
-        card.appendChild(titleText);
-
-        const actorsText = document.createElement("p");
-        actorsText.textContent = currentUi.actors + ": " + movie.actors.join(", ");
-        card.appendChild(actorsText);
-
-        const yearText = document.createElement("p");
-        yearText.textContent = currentUi.year + ": " + movie.year;
-        card.appendChild(yearText);
-
-        const genreText = document.createElement("p");
-        genreText.textContent = currentUi.genre + ": " + movie.genre;
-        card.appendChild(genreText);
-
-        card.addEventListener("click", function () {
-            toggleGalleryDetails(movie.index);
-        });
-
-        if (expandedGalleryIndexes.indexOf(movie.index) !== -1) {
-            card.appendChild(createMovieDetails(movie));
+    for (const movie of tableMovies) {
+        movieTableBody.append(createTableRow(movie));
+        if (expandedTableIndexes.has(movie.index)) {
+            movieTableBody.append(createTableDetailsRow(movie));
         }
-
-        movieGallery.appendChild(card);
     }
 }
 
-function toggleGalleryDetails(movieIndex) {
+function createTableRow(movie) {
+    const row = createElement("tr", { className: "movie-row" });
+    const values = [movie.index, movie.title, movie.actors.join(", "), movie.year, movie.genre];
+
+    for (const value of values) {
+        row.insertCell().textContent = value;
+    }
+
+    row.addEventListener("click", () => {
+        toggleExpanded(expandedTableIndexes, movie.index);
+        renderTable();
+    });
+    return row;
+}
+
+function createTableDetailsRow(movie) {
+    const row = createElement("tr", { className: "movie-details-row" });
+    const cell = row.insertCell();
+    cell.colSpan = 5;
+    cell.append(createMovieDetails(movie));
+    return row;
+}
+
+function goToPage(page) {
     stopTrailerPlayback();
-    const existingIndex = expandedGalleryIndexes.indexOf(movieIndex);
-    if (existingIndex === -1) {
-        expandedGalleryIndexes.push(movieIndex);
+    currentPage = page;
+    expandedTableIndexes.clear();
+    loadMovies();
+}
+
+function createGalleryCard(movie) {
+    const card = createElement("article", { className: "movie-card" });
+    card.append(
+        createFreezeImage(movie, "gallery-freeze"),
+        createText("p", `${currentUi.index} ${movie.index}`),
+        createText("h2", movie.title),
+        createText("p", `${currentUi.actors}: ${movie.actors.join(", ")}`),
+        createText("p", `${currentUi.year}: ${movie.year}`),
+        createText("p", `${currentUi.genre}: ${movie.genre}`)
+    );
+
+    if (expandedGalleryIndexes.has(movie.index)) {
+        card.append(createMovieDetails(movie));
+    }
+
+    card.addEventListener("click", () => {
+        toggleExpanded(expandedGalleryIndexes, movie.index);
+        renderGallery();
+    });
+    return card;
+}
+
+function appendGalleryCards(movies) {
+    for (const movie of movies) {
+        movieGallery.append(createGalleryCard(movie));
+    }
+}
+
+function renderGallery() {
+    movieGallery.replaceChildren();
+    appendGalleryCards(galleryMovies);
+}
+
+function startGalleryScroll() {
+    galleryScroll = new InfiniteScroll(movieGallery, {
+        path: () => buildMoviesUrl(galleryPage + 1),
+        responseBody: "json",
+        checkLastPage: false,
+        history: false,
+        scrollThreshold: 200
+    });
+
+    galleryScroll.on("load", movies => {
+        galleryPage++;
+        galleryMovies.push(...movies);
+        appendGalleryCards(movies);
+        updateGalleryScroll();
+    });
+
+    updateGalleryScroll();
+}
+
+function updateGalleryScroll() {
+    if (currentView === "gallery") {
+        galleryScroll.enableScrollWatch();
+        galleryScroll.onPageScroll();
     } else {
-        expandedGalleryIndexes.splice(existingIndex, 1);
-    }
-
-    renderGallery();
-}
-
-async function loadNextGalleryPage() {
-    if (isLoadingGallery) {
-        return;
-    }
-
-    isLoadingGallery = true;
-    galleryPage = galleryPage + 1;
-    const movies = await fetchMovies(galleryPage);
-
-    for (let i = 0; i < movies.length; i++) {
-        galleryMovies.push(movies[i]);
-    }
-
-    renderGallery();
-    isLoadingGallery = false;
-    await fillGalleryIfNeeded();
-}
-
-async function fillGalleryIfNeeded() {
-    if (currentView !== "gallery" || isLoadingGallery) {
-        return;
-    }
-
-    const sentinelPosition = gallerySentinel.getBoundingClientRect();
-    if (sentinelPosition.top < window.innerHeight + 200) {
-        await loadNextGalleryPage();
+        galleryScroll.disableScrollWatch();
     }
 }
 
-async function resetGallery() {
+function stopGalleryScroll() {
+    galleryReloadId++;
+    if (galleryScroll) {
+        galleryScroll.destroy();
+        galleryScroll = null;
+    }
+}
+
+function resetGallery() {
+    stopGalleryScroll();
     galleryPage = 0;
     galleryMovies = [];
-    movieGallery.innerHTML = "";
+    movieGallery.replaceChildren();
     window.scrollTo(0, 0);
 
     if (currentView === "gallery") {
-        await loadNextGalleryPage();
+        startGalleryScroll();
     }
 }
 
 async function reloadGalleryKeepingScroll() {
-    const loadedPages = galleryPage;
     const scrollPosition = window.scrollY;
-    const reloadedMovies = [];
+    stopGalleryScroll();
+    const reloadId = galleryReloadId;
 
-    isReloadingGallery = true;
-
-    for (let page = 1; page <= loadedPages; page++) {
-        const movies = await fetchMovies(page);
-        for (let i = 0; i < movies.length; i++) {
-            reloadedMovies.push(movies[i]);
-        }
+    const requests = [];
+    for (let page = 1; page <= galleryPage; page++) {
+        requests.push(fetchMovies(page));
     }
 
-    galleryMovies = reloadedMovies;
-    galleryPage = loadedPages;
+    const pages = await Promise.all(requests);
+    if (reloadId !== galleryReloadId) {
+        return;
+    }
+
+    galleryMovies = pages.flat();
     renderGallery();
-    isReloadingGallery = false;
     window.scrollTo(0, scrollPosition);
+    startGalleryScroll();
 }
 
-function showTableView() {
+function showView(view) {
     stopTrailerPlayback();
-    currentView = "table";
-    tableView.hidden = false;
-    galleryView.hidden = true;
-    tableViewButton.classList.add("active");
-    galleryViewButton.classList.remove("active");
-}
+    currentView = view;
+    const isGallery = view === "gallery";
 
-async function showGalleryView() {
-    stopTrailerPlayback();
-    currentView = "gallery";
-    tableView.hidden = true;
-    galleryView.hidden = false;
-    tableViewButton.classList.remove("active");
-    galleryViewButton.classList.add("active");
+    tableView.hidden = isGallery;
+    galleryView.hidden = !isGallery;
+    tableViewButton.classList.toggle("active", !isGallery);
+    galleryViewButton.classList.toggle("active", isGallery);
 
-    if (galleryMovies.length === 0) {
-        await loadNextGalleryPage();
+    if (galleryScroll) {
+        updateGalleryScroll();
+    } else if (isGallery && galleryPage === 0) {
+        startGalleryScroll();
     }
-}
-
-async function refreshPage() {
-    await loadLocale();
-    await loadMovies();
 }
 
 async function resetContentAndReload() {
     stopTrailerPlayback();
     currentPage = 1;
-    expandedTableIndexes = [];
-    expandedGalleryIndexes = [];
+    expandedTableIndexes.clear();
+    expandedGalleryIndexes.clear();
+    stopGalleryScroll();
     await loadMovies();
-    await resetGallery();
+    resetGallery();
 }
 
 async function reloadCurrentData() {
     stopTrailerPlayback();
     await loadMovies();
 
-    if (galleryPage > 0) {
+    if (galleryScroll || galleryPage > 0) {
         await reloadGalleryKeepingScroll();
     }
 }
 
-languageSelect.addEventListener("change", async function () {
-    stopTrailerPlayback();
-    currentPage = 1;
-    expandedTableIndexes = [];
-    expandedGalleryIndexes = [];
+languageSelect.addEventListener("change", async () => {
     await loadLocale();
-    await loadMovies();
-    await resetGallery();
-});
-
-seedInput.addEventListener("input", async function () {
     await resetContentAndReload();
 });
 
-likesInput.addEventListener("input", async function () {
-    await reloadCurrentData();
-});
+seedInput.addEventListener("input", resetContentAndReload);
+likesInput.addEventListener("input", reloadCurrentData);
+reviewsInput.addEventListener("input", reloadCurrentData);
 
-reviewsInput.addEventListener("input", async function () {
-    await reloadCurrentData();
-});
-
-randomSeedButton.addEventListener("click", async function () {
+randomSeedButton.addEventListener("click", () => {
     seedInput.value = createRandomSeed();
-    await resetContentAndReload();
+    resetContentAndReload();
 });
 
-previousPageButton.addEventListener("click", async function () {
-    if (currentPage > 1) {
-        stopTrailerPlayback();
-        currentPage = currentPage - 1;
-        expandedTableIndexes = [];
-        await loadMovies();
-    }
-});
-
-nextPageButton.addEventListener("click", async function () {
-    stopTrailerPlayback();
-    currentPage = currentPage + 1;
-    expandedTableIndexes = [];
-    await loadMovies();
-});
-
-tableViewButton.addEventListener("click", function () {
-    showTableView();
-});
-
-galleryViewButton.addEventListener("click", async function () {
-    await showGalleryView();
-});
-
-const galleryObserver = new IntersectionObserver(async function (entries) {
-    if (entries[0].isIntersecting && currentView === "gallery" && !isReloadingGallery) {
-        await loadNextGalleryPage();
-    }
-}, {
-    rootMargin: "200px"
-});
-
-galleryObserver.observe(gallerySentinel);
+previousPageButton.addEventListener("click", () => goToPage(currentPage - 1));
+nextPageButton.addEventListener("click", () => goToPage(currentPage + 1));
+tableViewButton.addEventListener("click", () => showView("table"));
+galleryViewButton.addEventListener("click", () => showView("gallery"));
 
 async function startPage() {
     seedInput.value = createRandomSeed();
     await loadLanguageNames();
-    await refreshPage();
+    await loadLocale();
+    await loadMovies();
 }
 
 startPage();
